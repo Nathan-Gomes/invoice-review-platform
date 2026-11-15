@@ -183,6 +183,8 @@ def update_action(action_id: int, status: str | None, notes: str | None,
                    confirmed_savings: float | None, owner: str | None, due_date: str | None) -> bool:
     conn = db.get_conn()
     try:
+        if not db.get_action(conn, action_id):
+            return False
         db.update_action(conn, action_id, status=status, notes=notes,
                           confirmed_savings=confirmed_savings)
         if owner is not None or due_date is not None:
