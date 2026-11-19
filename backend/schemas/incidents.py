@@ -67,7 +67,6 @@ class FindingStatusUpdate(BaseModel):
 
 
 class ActionCreate(BaseModel):
-    finding_id: int
     action_taken: str
     owner: str = ""
     due_date: str = ""

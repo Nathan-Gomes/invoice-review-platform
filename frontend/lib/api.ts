@@ -246,7 +246,7 @@ export const updateFindingStatus = (id: number, status: string, dismissedReason?
 export const createActionForFinding = (findingId: number, payload: {
   action_taken: string; owner: string; due_date: string; expected_savings: number | null; notes: string;
 }) => request<ActionOut>(`/api/findings/${findingId}/actions`, {
-  method: "POST", body: JSON.stringify({ finding_id: findingId, ...payload }),
+  method: "POST", body: JSON.stringify(payload),
 });
 
 // --------------------------------------------------------------- actions --

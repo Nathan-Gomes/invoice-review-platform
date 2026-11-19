@@ -153,9 +153,11 @@ def list_actions(finding_id: int | None = None) -> list[ActionOut]:
 
 
 def create_action(finding_id: int, action_taken: str, owner: str, due_date: str,
-                   expected_savings: float | None, notes: str) -> int:
+                   expected_savings: float | None, notes: str) -> int | None:
     conn = db.get_conn()
     try:
+        if not db.get_finding(conn, finding_id):
+            return None
         return db.insert_action(conn, finding_id, action_taken, owner=owner, due_date=due_date,
                                  expected_savings=expected_savings, notes=notes)
     finally:

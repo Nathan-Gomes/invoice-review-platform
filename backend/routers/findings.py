@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from backend.schemas.incidents import FindingOut, FindingStatusUpdate, ActionCreate, ActionOut
 from backend.schemas.common import OkResponse
 from backend.services import incidents_service
@@ -23,4 +23,6 @@ def create_action_for_finding(finding_id: int, payload: ActionCreate):
         finding_id, payload.action_taken, payload.owner, payload.due_date,
         payload.expected_savings, payload.notes,
     )
+    if action_id is None:
+        raise HTTPException(status_code=404, detail="Finding not found")
     return incidents_service.get_action(action_id)

@@ -528,6 +528,10 @@ def update_finding_status(conn, finding_id, status, dismissed_reason=None):
     conn.commit()
 
 
+def get_finding(conn, finding_id):
+    return conn.execute("SELECT * FROM findings WHERE id = ?", (finding_id,)).fetchone()
+
+
 # -------------------------------------------------------------------- actions --
 
 def insert_action(conn, finding_id, action_taken, owner="", due_date="",

@@ -30,6 +30,41 @@ def test_updating_unknown_action_returns_not_found(client):
     assert response.json()["detail"] == "Action not found"
 
 
+def test_creating_action_for_unknown_finding_returns_not_found(client):
+    response = client.post(
+        "/api/findings/999/actions",
+        json={"action_taken": "Schedule inspection"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Finding not found"
+
+
+def test_creating_action_uses_finding_id_from_path(client):
+    conn = db.get_conn()
+    db.add_property(conn, "Cedar Place", units=40)
+    property_id = db.list_properties(conn)[0]["id"]
+    finding_id = db.insert_finding(
+        conn,
+        property_id,
+        "Water",
+        "Usage exceeded the baseline",
+        "Three sustained months",
+        250.0,
+        "Inspect fixtures",
+    )
+    conn.close()
+
+    response = client.post(
+        f"/api/findings/{finding_id}/actions",
+        json={"action_taken": "Schedule inspection", "owner": "Nathan"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["finding_id"] == finding_id
+    assert response.json()["owner"] == "Nathan"
+
+
 def test_updating_existing_action_still_returns_updated_record(client):
     conn = db.get_conn()
     db.add_property(conn, "Cedar Place", units=40)
