@@ -38,6 +38,13 @@ def _rows_for_report(findings, month=None, statuses=None):
     return out
 
 
+def _markdown_cell(value):
+    if value is None:
+        return ""
+    # Encode backslashes and pipes so they cannot affect table delimiters.
+    return " ".join(str(value).splitlines()).replace("\\", "&#92;").replace("|", "&#124;")
+
+
 def generate_markdown(findings, month=None, statuses=None, title="Monthly Action Report"):
     rows = _rows_for_report(findings, month, statuses)
     lines = [f"# {title}\n"]
@@ -46,11 +53,10 @@ def generate_markdown(findings, month=None, statuses=None, title="Monthly Action
     lines.append("| Property | Finding | Evidence | Annual Impact | Recommended Action | Severity | Status |")
     lines.append("|---|---|---|---|---|---|---|")
     for r in rows:
-        impact = f"${r['observed_excess']:,.0f}" if r.get("observed_excess") is not None else "—"
-        lines.append(
-            f"| {r.get('property_name','')} | {r.get('description','')} | {r.get('evidence','')} | "
-            f"{impact} | {r.get('recommended_action','')} | {r.get('severity','')} | {r.get('status','')} |"
-        )
+        observed_excess = r.get("observed_excess")
+        r["observed_excess"] = f"${observed_excess:,.0f}" if observed_excess is not None else "—"
+        cells = [_markdown_cell(r.get(column)) for column in COLUMNS]
+        lines.append("| " + " | ".join(cells) + " |")
     if not rows:
         lines.append("| _No findings match this filter._ | | | | | | |")
     return "\n".join(lines)
