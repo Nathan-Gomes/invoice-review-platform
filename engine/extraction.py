@@ -172,7 +172,7 @@ def parse_invoice_fields(text: str) -> tuple[dict, dict]:
     return fields, confidence
 
 
-def read_tabular_file(file_bytes: bytes, filename: str) -> pd.DataFrame:
+def read_tabular_file(file_bytes: bytes, filename: str, *, dtype: type | None = None) -> pd.DataFrame:
     if filename.lower().endswith(".csv"):
-        return pd.read_csv(io.BytesIO(file_bytes))
-    return pd.read_excel(io.BytesIO(file_bytes))
+        return pd.read_csv(io.BytesIO(file_bytes), dtype=dtype)
+    return pd.read_excel(io.BytesIO(file_bytes), dtype=dtype)

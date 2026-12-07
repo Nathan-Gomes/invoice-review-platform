@@ -2,9 +2,13 @@
 services/settings_service.py
 """
 
+from decimal import Decimal, InvalidOperation
+
 from engine import db, extraction, reporting
 from backend.schemas.overview import ThresholdSettings, DismissedPatternOut
 from backend.schemas.properties import OccupancyImportRow
+
+_MAX_SQLITE_INTEGER = 2**63 - 1
 
 
 def get_thresholds() -> ThresholdSettings:
@@ -43,31 +47,54 @@ def list_dismissed_patterns() -> list[DismissedPatternOut]:
         conn.close()
 
 
+def _parse_unit_count(value: str) -> int | None:
+    try:
+        count = Decimal(value)
+    except InvalidOperation:
+        return None
+    if not count.is_finite() or not 0 <= count <= _MAX_SQLITE_INTEGER:
+        return None
+    if count != count.to_integral_value():
+        return None
+    return int(count)
+
+
+def _occupancy_import_rows(conn, file_bytes: bytes, filename: str):
+    # Preserve numeric text until validation so CSV counts cannot be rounded by type inference.
+    df = extraction.read_tabular_file(file_bytes, filename, dtype=str)
+    df.columns = [c.strip().lower() for c in df.columns]
+    properties = db.list_properties(conn)
+    for _, row in df.iterrows():
+        property_name = str(row.get("property", ""))
+        prop_match = next(
+            (p for p in properties if p["name"].lower() == property_name.lower()), None
+        )
+        occupied = _parse_unit_count(str(row.get("occupied_units", "")))
+        vacant = _parse_unit_count(str(row.get("vacant_units", "")))
+        reason = None
+        if not prop_match:
+            reason = "Property name not found"
+        elif occupied is None:
+            reason = "occupied_units must be a non-negative whole number"
+        elif vacant is None:
+            reason = "vacant_units must be a non-negative whole number"
+        elif prop_match["units"] and occupied + vacant > prop_match["units"]:
+            reason = f"Occupied+vacant exceeds total units ({prop_match['units']})"
+
+        yield prop_match["id"] if prop_match else None, OccupancyImportRow(
+            property_name=property_name,
+            month=str(row.get("month", "")),
+            occupied_units=occupied or 0,
+            vacant_units=vacant or 0,
+            valid=reason is None,
+            reason=reason,
+        )
+
+
 def preview_occupancy_import(file_bytes: bytes, filename: str) -> list[OccupancyImportRow]:
     conn = db.get_conn()
     try:
-        df = extraction.read_tabular_file(file_bytes, filename)
-        df.columns = [c.strip().lower() for c in df.columns]
-        properties = db.list_properties(conn)
-        out = []
-        for _, row in df.iterrows():
-            prop_match = next(
-                (p for p in properties if p["name"].lower() == str(row.get("property", "")).lower()), None
-            )
-            occupied = int(row.get("occupied_units", 0) or 0)
-            vacant = int(row.get("vacant_units", 0) or 0)
-            valid = prop_match is not None
-            reason = None
-            if not prop_match:
-                reason = "Property name not found"
-            elif prop_match["units"] and (occupied + vacant) > prop_match["units"]:
-                valid = False
-                reason = f"Occupied+vacant exceeds total units ({prop_match['units']})"
-            out.append(OccupancyImportRow(
-                property_name=str(row.get("property", "")), month=str(row.get("month", "")),
-                occupied_units=occupied, vacant_units=vacant, valid=valid, reason=reason,
-            ))
-        return out
+        return [row for _, row in _occupancy_import_rows(conn, file_bytes, filename)]
     finally:
         conn.close()
 
@@ -75,23 +102,12 @@ def preview_occupancy_import(file_bytes: bytes, filename: str) -> list[Occupancy
 def commit_occupancy_import(file_bytes: bytes, filename: str) -> dict:
     conn = db.get_conn()
     try:
-        df = extraction.read_tabular_file(file_bytes, filename)
-        df.columns = [c.strip().lower() for c in df.columns]
-        properties = db.list_properties(conn)
         imported, skipped = 0, 0
-        for _, row in df.iterrows():
-            prop_match = next(
-                (p for p in properties if p["name"].lower() == str(row.get("property", "")).lower()), None
-            )
-            if not prop_match:
+        for property_id, row in _occupancy_import_rows(conn, file_bytes, filename):
+            if not row.valid:
                 skipped += 1
                 continue
-            occupied = int(row.get("occupied_units", 0) or 0)
-            vacant = int(row.get("vacant_units", 0) or 0)
-            if prop_match["units"] and (occupied + vacant) > prop_match["units"]:
-                skipped += 1
-                continue
-            db.upsert_occupancy(conn, prop_match["id"], str(row.get("month", "")), occupied, vacant)
+            db.upsert_occupancy(conn, property_id, row.month, row.occupied_units, row.vacant_units)
             imported += 1
         return {"imported": imported, "skipped": skipped}
     finally:
